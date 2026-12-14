@@ -251,7 +251,7 @@ class HaiTool:
         return self.searches[family]
 
     def _loss(self, metrics: dict) -> float:
-        return (1.0 - float(metrics["recall"])) + 0.1 * float(metrics["fa_per_h"]) / self.fa_ref
+        return P.protocol_loss(metrics["recall"], metrics["fa_per_h"], self.fa_ref)
 
     def _primary_metrics(self) -> dict:
         # Primary system score is the maximum of the four linear process scores.

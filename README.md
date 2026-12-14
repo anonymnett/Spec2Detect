@@ -1,21 +1,35 @@
 # Spec2Detect
 
-Anonymous code for the ICAPS paper *Spec2Detect: Deployment-Aware STL Construction and Monitor Preparation*. The manuscript is `docs/paper.pdf`. SWaT and HAI recordings are not in this repository; HAI test4 and test5 stay sealed.
+Anonymous source for the ICAPS paper *Spec2Detect: Deployment-Aware STL Construction and Monitor Preparation*. This folder is the **main-result code** only: STL monitors, the host-guided ALBI construction loop used for Table 3, and the Table 2 executives. Datasets are not included. HAI test4 and test5 stay sealed.
 
-Spec2Detect builds a calibrated past-time STL monitor on frozen group scores, stores a deployment contract (sensors, shared payload, quality, valid history), and prepares a spare beside the primary so monitoring can continue after sensor loss. Numerical tools own windows, thresholds, memory, and gates. FIFO or an LLM may only pick a listed edit. Streaming uses no LLM and no future outage times.
 
-![Figure 1. Spec2Detect pipeline: sensor-aware models, STL construction, monitor library, runtime recovery.](docs/figures/figure1.png)
+Spec2Detect builds a calibrated past-time STL monitor on frozen group scores, stores a deployment contract 
+(sensors, shared payload, quality, valid history), and prepares a spare beside the primary so monitoring can 
+continue after sensor loss. Numerical tools own windows, thresholds, memory, and gates. FIFO or an LLM may only 
+pick a listed edit. Streaming uses no LLM and no future outage times
+![Figure 1](figures/figure1.png)
 
-Group models (AR, rolling variance, linear, MLP) are fit on permitted normal data and frozen. Construction generate–test–feedback expands legal edits, calibrates on clean data, and locks a qualified formula with its own thresholds (budget 72; windows 3, 5, 10, 15, 30, 60). Qualification is labelled-normal FAR at most 0.05 and protocol loss within 0.15 of the primary, plus a union that fits the byte cap. The library may store alternatives; execution uses one alarm monitor at a time. Output is ALARM, CLEAR, or UNKNOWN until component depth and formula age are valid.
+Group scores are frozen, then combined with past-time STL. \(H_k\) is a window minimum and \(O_k\) a window maximum, including the current sample. \(H_3(P1 \lor P5)\) is implemented as `H[0,3]`. Qualification is FAR \(\le 0.05\) and \(L \le L_{\mathrm{primary}} + 0.15\), with
 
-Readiness is every loaded key at depth and formula age at least the compiled need (paper eq. 3). Cold history is \(d+k-1\): 8 s on SWaT (\(6+3-1\)) and 19 s on HAI (\(10+10-1\)). Prepare loads a compatible spare while the primary still runs; retain keeps component history but starts formula age at zero; activate requires sensors, memory, and valid history. Dwell is 30 samples.
+\[
+L = (1 - R_{\mathrm{sel}}) + 0.1 \cdot \frac{\mathrm{FA/h}_{\mathrm{sel}}}{\mathrm{fa}_{\mathrm{ref}}}.
+\]
 
-Caps are 8,967 B (SWaT) and 222,440 B (HAI). Construction-selection has 21 SWaT events and 15 HAI events at 1 Hz.
+A spare fits when shared-component union \(\le\) cap (8,967 B SWaT, 222,440 B HAI). Cold history is \(d+k-1\): 8 s on SWaT and 19 s on HAI. Output is ALARM, CLEAR, or UNKNOWN until every key is at depth and formula age meets the need. Dwell is 30 samples. The LLM returns only a listed `edit_id`; tools set windows and thresholds. Table 3 uses the **host-guided** ALBI prompt in `structural_albi_pool_v1.py` (grammar, parents, measured feedback, and named next tests). FIFO is the numeric queue.
 
-**Table 1 (paper).** SWaT prior fallback: 20/21 detected, FAR 0.0217, FA/h 50.200, union 11,238 B, does not fit, history 60 s. Constructed continuity spare \(H_3(P1 \lor P5)\) / AR: 19/21, FAR 0.0277, FA/h 36.793, union 6,731 B, fits, history 8 s (40.1% less payload). HAI FIFO \(H_{10}(P4)\) / linear: 12/15, FAR 0.0092, FA/h 10.485, union 127,960 B, fits, 19 s. HAI greedy/LLM \(H_{10}(P4)\) / MLP: 13/15, FAR 0.0094, FA/h 10.403, union 145,248 B, fits, 19 s.
+**Table 1.** SWaT prior fallback 20/21, FAR 0.0217, FA/h 50.200, union 11,238 B, does not fit, 60 s. Continuity spare \(H_3(P1 \lor P5)\) / AR: 19/21, 0.0277, 36.793, 6,731 B, fits, 8 s. HAI FIFO \(H_{10}(P4)\) / linear: 12/15, 0.0092, 10.485, 127,960 B, 19 s. HAI greedy/LLM \(H_{10}(P4)\) / MLP: 13/15, 0.0094, 10.403, 145,248 B, 19 s.
 
-**Table 2 (paper).** After a late drop (1,800 s horizon), UNKNOWN seconds are SWaT 8 / 8 / 0 (cold / retain / prepared), HAI linear 19 / 10 / 0, HAI MLP 19 / 19 / 0, and 1,680 for all three when HAI P4 is down. Event-onset outages: SWaT 19/21 for all three policies (prepared is earlier on six jointly detected events); HAI linear 10/15, 11/15, 12/15; HAI MLP 11/15, 11/15, 13/15. Listed rollouts have zero contract violations.
+**Table 2.** Late drop UNKNOWN (s): SWaT 8 / 8 / 0, HAI linear 19 / 10 / 0, HAI MLP 19 / 19 / 0, HAI P4-down 1,680 for all. Event-onset: SWaT 19/21 all three (prepared earlier on six joint events); HAI linear 10/15, 11/15, 12/15; HAI MLP 11/15, 11/15, 13/15.
 
-**Table 3 (paper).** SWaT low-alarm: FIFO 16/21 at FA/h 13.920; DeepSeek 17/21 at 11.820 (5/5 seeds). SWaT recall option: FIFO 20/21 at 62.594; DeepSeek 21/21 at 72.742 (4/5; fifth seed 20/21, 60 s history). HAI FA/h-first: FIFO 12/15 at 10.485; DeepSeek 13/15 at 10.403 (5/5). HAI recall option: FIFO 13/15 at 29.930; DeepSeek 13/15 at 10.403 (5/5).
+**Table 3 (host-guided ALBI).** SWaT low-alarm: FIFO 16/21 at 13.920 vs DeepSeek 17/21 at 11.820 (5/5). SWaT recall option: 20/21 at 62.594 vs 21/21 at 72.742 (4/5; fifth seed 20/21). HAI FA/h-first: 12/15 at 10.485 vs 13/15 at 10.403 (5/5). HAI recall option: 13/15 at 29.930 vs 13/15 at 10.403 (5/5).
 
-STL operators and calibration live under `src/spec2detect/sensorroute_actr/` (`stl_monitor.py`, `protocol_v2.py`, `temporal_layer_exp2.py`). The ALBI-inspired loop is `structural_albi_pool_v1.py` (LLM returns only `edit_id`). Cold and retaining reactive are `choose_gated` in `exec/run_gated_executive_v1.py`; prepared is `choose_prepared` in `exec/run_gated_executive_v3.py`. Set `PYTHONPATH=src` to import the library.
+```
+src/spec2detect/sensorroute_actr/   STL, calibration, host-guided ALBI loop
+src/spec2detect/hai.py              HAI groups; sealed confirmation files
+src/spec2detect/swat_transfer.py    SWaT P1–P6 groups
+exec/runtime.py                     ready, prepare, activate, release
+exec/policies.py                    choose_gated (cold/retain), choose_prepared
+figures/figure1.png
+```
+
+Set `PYTHONPATH=src` to import the library. Other study scripts and result dumps stay out of this repository.

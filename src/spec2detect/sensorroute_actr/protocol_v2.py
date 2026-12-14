@@ -38,11 +38,19 @@ import numpy as np
 
 SEMANTICS_VERSION = "v2"
 BETA = 0.01
+FAR_GATE = 0.05
+LOSS_SLACK = 0.15
 SENTINEL = -1.0e6  # margin value of an UNKNOWN row (finite, below every valid margin)
 FAMILY_DEPTH = {"ar": 6, "rolling_var": 60}  # AR lag 5 -> 6 samples; rolling variance window 60 (asserted against StreamComp.depth in tests)
 VALID, UNAVAILABLE, INSUFFICIENT = "valid", "unavailable_input", "insufficient_history"
 ALARM, CLEAR, UNKNOWN = "ALARM", "CLEAR", "UNKNOWN"
 NORMAL = CLEAR  # same valid non-alarm; Figure 1 uses CLEAR
+
+
+def protocol_loss(recall: float, fa_per_h: float, fa_ref: float) -> float:
+    """Paper eq. (3) / supplement (S1): L = (1 - R_sel) + 0.1 * (FA/h_sel) / fa_ref."""
+    ref = float(fa_ref) if float(fa_ref) > 0 else 1.0
+    return (1.0 - float(recall)) + 0.1 * float(fa_per_h) / ref
 
 
 # ---------------------------------------------------------------------------
