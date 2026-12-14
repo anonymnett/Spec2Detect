@@ -27,8 +27,8 @@ A spare fits when shared-component union \(\le\) cap (8,967 B SWaT, 222,440 B HA
 src/spec2detect/sensorroute_actr/   STL, calibration, host-guided ALBI loop
 src/spec2detect/hai.py              HAI groups; sealed confirmation files
 src/spec2detect/swat_transfer.py    SWaT P1–P6 groups
-exec/runtime.py                     ready, prepare, activate, release
-exec/policies.py                    choose_gated (cold/retain), choose_prepared
+exec/runtime.py                     ready, prepare, activate, release; retaining keeps available-group counters
+exec/policies.py                    choose_gated (cold vs retain is the retain= flag), choose_prepared
 figures/figure1.png
 ```
 

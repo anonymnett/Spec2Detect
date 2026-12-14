@@ -35,7 +35,6 @@ from sklearn.metrics import average_precision_score
 
 from spec2detect.sensorroute_actr import protocol_v2 as P
 from spec2detect.sensorroute_actr import stl_monitor as M
-from spec2detect.sensorroute_actr.construction_exp1 import StreamSystem
 
 STAGES = ("P1", "P2", "P3", "P4", "P5", "P6")
 BETA = 0.01
@@ -533,54 +532,6 @@ class StreamLayer:
         m = np.empty(len(z))
         for t in range(len(z)):
             m[t], _ = self.step(z[t])
-        return m, m >= 0.0
-
-
-class LayeredSystem(StreamSystem):
-    """Deployed system: shared preprocessing + the stage components the policy references + the alarm layer."""
-
-    def __init__(self, comps, mean, std, layer: StreamLayer, stages: Sequence[str] = STAGES):
-        super().__init__(comps, mean, std, 0.0)
-        self.layer = layer
-        self.stage_pos = {c.scope: stages.index(c.scope) for c in comps}
-        self.nst = len(stages)
-
-    def reset(self) -> None:
-        super().reset()
-        self.layer.reset()
-
-    def shared_payload(self) -> dict[str, np.ndarray]:
-        return {"mean": self.mean, "std": self.std, "last_valid": self.last}
-
-    def payload_bytes(self) -> int:
-        return int(sum(a.nbytes for a in self.shared_payload().values())) + sum(c.payload_bytes() for c in self.comps) + self.layer.payload_bytes()
-
-    def stage_scores(self, raw: np.ndarray) -> np.ndarray:
-        bad = np.isnan(raw)
-        if bad.any():
-            raw = np.where(bad, self.last, raw)
-        self.last[:] = raw
-        z = np.nan_to_num((raw - self.mean) / self.std, nan=0.0, posinf=5.0, neginf=-5.0).astype(np.float32)
-        zv = np.zeros(self.nst)
-        for c in self.comps:
-            zv[self.stage_pos[c.scope]] = c.step(z)
-        return zv
-
-    def step(self, raw: np.ndarray) -> tuple[float, bool]:
-        return self.layer.step(self.stage_scores(raw))
-
-    def run_window(self, raw: np.ndarray, layer_start: int, out_start: int) -> tuple[np.ndarray, np.ndarray]:
-        """Stream ``raw`` rows; the layer is reset at ``layer_start``; outputs from ``out_start`` on."""
-        self.reset()
-        m = np.empty(len(raw) - out_start)
-        for t in range(len(raw)):
-            zv = self.stage_scores(raw[t])
-            if t == layer_start:
-                self.layer.reset()
-            if t >= layer_start:
-                mm, _ = self.layer.step(zv)
-                if t >= out_start:
-                    m[t - out_start] = mm
         return m, m >= 0.0
 
 

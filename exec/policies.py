@@ -1,6 +1,9 @@
-"""Table 2 executives: cold/retaining use choose_gated; prepared uses choose_prepared.
+"""Table 2 executives.
 
-Streaming uses the current mask only. UNKNOWN until ready (eq. 4).
+Cold reactive and retaining reactive share choose_gated. Prepared uses choose_prepared.
+Retaining is a distinct state update: component run[key] stays while that group's
+sensors remain in the mask, even after the owner monitor is released. Formula age
+of a newly loaded spare starts at 0. Payload counts retained component bytes once.
 """
 
 from __future__ import annotations
@@ -8,7 +11,7 @@ from __future__ import annotations
 import runtime as GAP
 
 
-def reconcile(state, episode, mask):
+def reconcile(state, episode, mask, retain: bool = False):
     loaded, active, run, age, dwell_age = GAP.unpack(state)
     for name in list(loaded):
         if name not in mask:
@@ -16,8 +19,7 @@ def reconcile(state, episode, mask):
             if active == name:
                 active = None
                 dwell_age = 0
-    keep = GAP.covered(loaded, episode.detectors)
-    run = {key: value for key, value in run.items() if key in keep}
+    run = GAP.keep_run(run, loaded, episode.detectors, mask, retain)
     age = {name: value for name, value in age.items() if name in loaded}
     return GAP.pack(loaded, active, run, age, dwell_age)
 
@@ -76,3 +78,19 @@ def emission(state, episode, mask) -> str:
     if not episode.detectors[active].eligible:
         return "degraded"
     return "eligible"
+
+
+def step(state, episode, mask, dwell: int, choose, retain: bool):
+    """One sample: reconcile, choose, apply. Retaining reseeds available component run."""
+    state = reconcile(state, episode, mask, retain=retain)
+    action = choose(state, episode, mask, dwell)
+    moved = GAP.apply(state, action, episode, mask, dwell, retain=retain)
+    if moved is None:
+        moved = GAP.apply(state, ("stay",), episode, mask, dwell, retain=retain)
+    state, switches = moved
+    loaded, active, run, age, dwell_age = GAP.unpack(state)
+    if retain:
+        run = GAP.keep_run(run, loaded, episode.detectors, mask, True)
+        state = GAP.pack(loaded, active, run, age, dwell_age)
+    peak = GAP.accounted_payload(episode, loaded, run, episode.detectors, mask, retain)
+    return state, switches, peak

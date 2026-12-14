@@ -184,9 +184,7 @@ def _call_backend(backend, messages, available: Sequence[str], seed: int):
     try:
         resp = backend.generate_proposal(messages, EDIT_SCHEMA, max_tokens=getattr(backend, "max_tokens", 800), seed=seed)
     except Exception as exc:  # noqa: BLE001
-        from spec2detect.sensorroute_actr.llm_runner_v2 import CapExceeded
-
-        if isinstance(exc, CapExceeded):
+        if exc.__class__.__name__ == "CapExceeded":
             raise
         return None, f"request failed: {type(exc).__name__}: {exc}"[:200], 0.0, None
     cost = getattr(getattr(resp, "usage", None), "cost_usd", None)

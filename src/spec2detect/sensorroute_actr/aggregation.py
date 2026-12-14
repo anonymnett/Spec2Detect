@@ -189,4 +189,8 @@ def threshold_for_far(cal_scores: np.ndarray, far_budget: float) -> dict[str, fl
                 break
         if best_far <= far_budget + 1e-12:
             thr, achieved = best_thr, best_far
+        else:
+            # Inclusive >= cannot hit (0, budget] on a single-value mass.
+            thr = float(np.nextafter(float(np.max(s)), float("inf")))
+            achieved = float(np.mean(s >= thr))
     return {"threshold": thr, "achieved_far": achieved}

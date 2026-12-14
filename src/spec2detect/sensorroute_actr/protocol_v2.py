@@ -77,8 +77,22 @@ def valid_start(clauses: Sequence[dict[str, Any]], depth: dict[str, int]) -> int
 # ---------------------------------------------------------------------------
 # Calibration (the only implementation)
 # ---------------------------------------------------------------------------
+def _inclusive_far(ss: np.ndarray, thr: float) -> float:
+    """Empirical FAR under the deployed alarm ``score >= thr``."""
+    n = len(ss)
+    if n == 0:
+        return 0.0
+    return float(np.mean(ss >= thr))
+
+
 def thr_sorted(ss: np.ndarray, p: float) -> float:
-    """Same result as ``threshold_for_far(ss, p)['threshold']`` for 0 < p < 1, ``ss`` sorted ascending."""
+    """Interpolated (1-p) quantile, then clamped so inclusive FAR is feasible.
+
+    Alarm uses ``score >= threshold``. A nominal β is not a universal empirical
+    guarantee under ties (supplement). If every valid score is equal, no finite
+    threshold on that mass has 0 < FAR ≤ p under ``>=``; we place the threshold
+    strictly above the mass (nextafter) so FAR is 0 rather than 1.
+    """
     n = len(ss)
     q = np.true_divide(100.0 * (1.0 - p), 100)
     vi = (n - 1) * q
@@ -91,7 +105,7 @@ def thr_sorted(ss: np.ndarray, p: float) -> float:
     if a == b:
         thr = a
     thr = float(thr)
-    achieved = (n - np.searchsorted(ss, thr, "left")) / n
+    achieved = _inclusive_far(ss, thr)
     if achieved > p + 1e-12:
         c_max = int(math.floor((p + 1e-12) * n))
         while c_max > 0 and (c_max / n) > p + 1e-12:
@@ -101,16 +115,24 @@ def thr_sorted(ss: np.ndarray, p: float) -> float:
             if n - np.searchsorted(ss, v, "left") > c_max:
                 i = int(np.searchsorted(ss, v, "right"))
                 if i >= n:
-                    return thr
-                v = ss[i]
-            thr = float(v)
+                    v = None
+                else:
+                    v = ss[i]
+            if v is not None:
+                thr = float(v)
+                achieved = _inclusive_far(ss, thr)
+        if achieved > p + 1e-12:
+            # Inclusive tail infeasible on this mass (all-tie / top-tie).
+            thr = float(np.nextafter(float(ss[-1]), float("inf")))
     return thr
+
 
 
 def calibrate(rho_valid: Sequence[np.ndarray], sorted_valid: Sequence[np.ndarray] | None = None, beta: float = BETA) -> tuple[list[float], float]:
     """Thresholds for one policy from the robustness of each clause on the VALID clean-calibration rows.
 
-    One clause: ``thr = thr_sorted(rho, beta)``. K > 1 clauses: one common per-clause tail level ``p`` in [beta/K, beta], the
+    One clause: ``thr = thr_sorted(rho, beta)``. β is a nominal clean-calibration target, not a
+    universal empirical FAR under ties. K > 1 clauses: one common per-clause tail level ``p`` in [beta/K, beta], the
     largest of an 18-step bisection for which the OR of the clauses has clean-calibration FAR <= beta. Returns (thresholds, p).
     """
     K = len(rho_valid)

@@ -1,6 +1,6 @@
 """Dataset adapters for one structural construction engine.
 
-SWaT and SMD keep their frozen stage libraries and assignment names.
+SWaT keeps its frozen stage library and assignment names.
 HAI uses process groups and the fitted linear and MLP families. Those
 families are not renamed to the SWaT assignment labels. Coefficient caps
 stay coefficient counts. Payload is coefficient bytes plus lag-state bytes.

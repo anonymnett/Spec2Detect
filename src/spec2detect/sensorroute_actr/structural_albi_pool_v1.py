@@ -984,10 +984,7 @@ class LLMOrder:
         try:
             resp = self.backend.generate_proposal(messages, CHOICE_SCHEMA, max_tokens=max_tokens, seed=self.seed)
         except Exception as exc:  # noqa: BLE001
-            from spec2detect.llm_backends import BudgetExceededError
-            from spec2detect.sensorroute_actr.llm_runner_v2 import CapExceeded
-
-            if isinstance(exc, (CapExceeded, BudgetExceededError)):
+            if exc.__class__.__name__ in {"CapExceeded", "BudgetExceededError"}:
                 raise
             return None, f"request failed: {type(exc).__name__}: {exc}"[:200], 0.0, None
         cost = getattr(getattr(resp, "usage", None), "cost_usd", None)
@@ -1128,17 +1125,15 @@ def run_albi(
         try:
             edit_id, err, call_usd, meta = selector.choose(view, text)
         except Exception as exc:
-            from spec2detect.llm_backends import BudgetExceededError
-            from spec2detect.sensorroute_actr.llm_runner_v2 import CapExceeded
-
-            if isinstance(exc, BudgetExceededError):
+            name = exc.__class__.__name__
+            if name == "BudgetExceededError":
                 st.api_calls -= 1
                 stop = "run_cost_cap"
                 break
-            if not isinstance(exc, CapExceeded):
+            if name != "CapExceeded":
                 raise
             st.api_calls -= 1
-            stop = exc.kind
+            stop = getattr(exc, "kind", name)
             break
         usd += call_usd
         st.usd = usd

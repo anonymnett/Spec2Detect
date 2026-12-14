@@ -28,12 +28,64 @@ def unpack(state: tuple):
     return set(loaded), active, dict(run_t), dict(age_t), int(dwell_age)
 
 
+def stage_of(key) -> str:
+    if isinstance(key, tuple) and len(key) >= 2:
+        return str(key[1])
+    return str(key)
+
+
+def stages_in_mask(detectors, mask) -> set[str]:
+    """Sensor-available groups: any monitor still compatible under the current mask."""
+    stages = set()
+    for name in mask:
+        det = detectors.get(name)
+        if det is None:
+            continue
+        for comp in det.comps:
+            stages.add(stage_of(comp.key))
+    return stages
+
+
 def covered(loaded, detectors) -> set:
     keys = set()
     for name in loaded:
         for comp in detectors[name].comps:
             keys.add(comp.key)
     return keys
+
+
+def available_keys(run, detectors, mask) -> set:
+    """Keys whose group sensors remain up, even if no loaded monitor owns them."""
+    stages = stages_in_mask(detectors, mask)
+    return {key for key in run if stage_of(key) in stages}
+
+
+def keep_run(run, loaded, detectors, mask, retain: bool) -> dict:
+    """Cold drops unowned keys. Retaining keeps counters while the group is available."""
+    if retain:
+        keep = available_keys(run, detectors, mask) | covered(loaded, detectors)
+        keep = {key for key in keep if stage_of(key) in stages_in_mask(detectors, mask)}
+    else:
+        keep = covered(loaded, detectors)
+    return {key: int(run[key]) for key in run if key in keep}
+
+
+def accounted_payload(episode, loaded, run, detectors, mask, retain: bool) -> int:
+    """Loaded-monitor union, plus retained component bytes counted once (paper eq. 2)."""
+    comps = {}
+    for name in loaded:
+        for comp in detectors[name].comps:
+            comps[comp.key] = int(getattr(comp, "payload_bytes", 0) or 0)
+    if retain:
+        owned = covered(loaded, detectors)
+        stages = stages_in_mask(detectors, mask)
+        for name, det in detectors.items():
+            for comp in det.comps:
+                if comp.key in run and stage_of(comp.key) in stages and comp.key not in owned:
+                    comps[comp.key] = int(getattr(comp, "payload_bytes", 0) or 0)
+    if comps:
+        return int(sum(comps.values()))
+    return int(episode.memory_of(tuple(sorted(loaded))))
 
 
 def ready_names(loaded, run, age, detectors, mask) -> set[str]:
@@ -49,9 +101,8 @@ def ready_names(loaded, run, age, detectors, mask) -> set[str]:
     return out
 
 
-def advance(loaded, run, age, detectors, mask, active, dwell_age, dwell: int):
-    keep = covered(loaded, detectors)
-    run = {key: value for key, value in run.items() if key in keep}
+def advance(loaded, run, age, detectors, mask, active, dwell_age, dwell: int, retain: bool = False):
+    run = keep_run(run, loaded, detectors, mask, retain)
     seen: set = set()
     for name in loaded:
         if name not in mask:
@@ -66,7 +117,9 @@ def advance(loaded, run, age, detectors, mask, active, dwell_age, dwell: int):
     for name in loaded:
         det = detectors[name]
         warm = name in mask and all(int(run.get(comp.key, 0)) >= int(comp.depth) for comp in det.comps)
-        age_out[name] = min(int(det.temporal), int(age.get(name, 0)) + 1) if warm else 0
+        # Newly loaded formula age starts at 0; do not copy another monitor's age.
+        prev = int(age.get(name, 0))
+        age_out[name] = min(int(det.temporal), prev + 1) if warm else 0
     if active is None:
         dwell_age = 0
     else:
@@ -92,7 +145,7 @@ def legal(state, episode, mask, dwell: int) -> list[tuple]:
     return actions
 
 
-def apply(state, action, episode, mask, dwell: int):
+def apply(state, action, episode, mask, dwell: int, retain: bool = False):
     if action not in legal(state, episode, mask, dwell):
         return None
     loaded, active, run, age, dwell_age = unpack(state)
@@ -100,6 +153,7 @@ def apply(state, action, episode, mask, dwell: int):
     switches = 0
     if kind == "prepare":
         loaded.add(action[1])
+        age[action[1]] = 0
     elif kind == "activate":
         if action[1] != active:
             switches = 1
@@ -110,9 +164,9 @@ def apply(state, action, episode, mask, dwell: int):
         if active == action[1]:
             active = None
             dwell_age = 0
-        run = {key: value for key, value in run.items() if key in covered(loaded, episode.detectors)}
+        run = keep_run(run, loaded, episode.detectors, mask, retain)
         age = {name: value for name, value in age.items() if name in loaded}
-    run, age, dwell_age = advance(loaded, run, age, episode.detectors, mask, active, dwell_age, dwell)
+    run, age, dwell_age = advance(loaded, run, age, episode.detectors, mask, active, dwell_age, dwell, retain)
     return pack(loaded, active, run, age, dwell_age), switches
 
 
