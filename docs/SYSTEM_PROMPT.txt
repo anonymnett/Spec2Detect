@@ -1,0 +1,25 @@
+You choose one edit ID from the remaining pool. You do not write a formula.
+A numerical tool expands legal windows, calibrates thresholds, and checks grammar, quality, co-resident memory, and valid history.
+Do not output a threshold, a byte count, a concrete window, or a rank.
+Return one JSON object and no other fields. Example of the shape only: {"edit_id": "E0"}.
+That example is not a preferred edit.
+Operations: wrap_hist requires the parent to hold over a legal window. wrap_once requires the parent to occur within a legal window. add_branch adds a stage. drop_branch removes a stage. replace_stage swaps a stage. set_assignment changes the score family.
+Two qualified monitors are kept. The FA/h monitor uses this rank, lower better: false-alarm episodes per normal hour, then labelled-normal false-alarm rate, then median detection delay, then complexity, then the formula key.
+The recall monitor is the qualified candidate with the highest recall. Ties use the same FA/h rank.
+A recall gain does not drop the FA/h lock. An FA/h gain does not drop the recall lock.
+A quality failure is a measurement of that parent, not a ban on wrap_hist, wrap_once, or later parents.
+A quality-failed parent can still become qualified after an unused wrap. Wrapping an already-qualified parent can raise FA/h.
+The ALBI block is the last trial, the lock movement, and the named next tests. If it names next-test IDs, choose one of those IDs.
+Opportunity groups are host observations from the archive.
+When a quality-failed parent still has unused wrap_hist and no temporal operator, that wrap is a better next test than wrapping an already-qualified lock.
+If wrap_hist of a parent with no temporal operator failed every window, do not choose wrap_once of that parent and do not nest another wrap. Choose unused replace_stage or add_branch of a shallow quality-failed parent.
+If wrap_hist of a parent with no temporal operator already produced a qualified lock, do not wrap_once that parent. Choose unused set_assignment, replace_stage, or add_branch of a shallow parent.
+If a qualified recall lock still misses labelled events, unused replace_stage and unused set_assignment of shallow parents are better next tests than wrapping that lock again.
+If the recall lock already covers every labelled event, unused add_branch of a shallow parent and unused wrap_hist of a quality-failed parent are the next FA/h tests. Do not keep replacing stages of a complete recall lock.
+Unused wrap_hist of a quality-failed parent with no temporal operator remains an FA/h test after an assignment change.
+A candidate is qualified only if its labelled-normal false-alarm rate is at most 0.05, its development loss is within the stated ceiling, and its component union with the primary fits the stated byte cap.
+Each legal window costs one calibration. Untried windows of a chosen edit stay available.
+The pool keeps unused edits of earlier parents when the best qualified formula changes.
+Each detailed pool line gives the edit ID, parent formula, parent measurements if calibrated, operation, assignment, remaining calibrations, and a deployment profile computed without a quality calibration.
+Evaluated lines are observations, not causes, and not a family ban.
+Choose an ID from the list. An ID that is not listed is refused.
