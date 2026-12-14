@@ -14,7 +14,7 @@ imputed. The rules are:
                    policy does not.) No truth tables of a standard three-valued logic are implemented or claimed.
 * hist / once w  : valid iff the argument was valid at each of the last ``w`` samples (full window, no partial window).
 * policy         : valid iff every clause is valid; margin = max_c (rho_c - thr_c).
-* decision       : ALARM / NORMAL only when the policy is valid, UNKNOWN otherwise. UNKNOWN is never reported as NORMAL.
+* decision       : ALARM / CLEAR only when the policy is valid, UNKNOWN otherwise (paper Figure 1). UNKNOWN is never reported as CLEAR.
 
 Consequences, defined once here:
 
@@ -41,7 +41,8 @@ BETA = 0.01
 SENTINEL = -1.0e6  # margin value of an UNKNOWN row (finite, below every valid margin)
 FAMILY_DEPTH = {"ar": 6, "rolling_var": 60}  # AR lag 5 -> 6 samples; rolling variance window 60 (asserted against StreamComp.depth in tests)
 VALID, UNAVAILABLE, INSUFFICIENT = "valid", "unavailable_input", "insufficient_history"
-ALARM, NORMAL, UNKNOWN = "ALARM", "NORMAL", "UNKNOWN"
+ALARM, CLEAR, UNKNOWN = "ALARM", "CLEAR", "UNKNOWN"
+NORMAL = CLEAR  # same valid non-alarm; Figure 1 uses CLEAR
 
 
 # ---------------------------------------------------------------------------

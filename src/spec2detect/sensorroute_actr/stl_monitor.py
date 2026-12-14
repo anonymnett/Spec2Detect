@@ -6,8 +6,11 @@ stream per process stage. A *policy* is a small set of formal clauses over those
     stage(P)            z_P(t)                         (stage score / clean-cal 99th pct)
     and(a, b, ...)      min of robustness
     or(a, b, ...)       max of robustness
-    hist(w, a)  H[0,w]  min over the last w steps      (persistence: a held at EVERY step)
-    once(w, a)  O[0,w]  max over the last w steps      (memory / propagation: a held SOMETIME)
+    hist(w, a)  Hk / H[0,w]  min over the last w samples including now
+    once(w, a)  Ok / O[0,w]  max over the last w samples including now
+
+Paper eq. (1): H_k(Pi ∨ Pj) is min over 0≤u<k of max{z_i, z_j} at t-u.
+H[0,3] is the implementation label for three samples (H3).
 
 Code (not the LLM) owns the alarm threshold: every clause is thresholded on *clean calibration*
 data at budget beta/k (k = number of clauses; union bound => composite clean FAR <= beta) and the

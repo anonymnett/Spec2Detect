@@ -32,6 +32,7 @@ KAPPA = 1.0
 UNKNOWN = 1.0
 NONSTAY_CAP = 8
 NODE_CAP = 100_000
+# Paper: policies share a 30-sample dwell on SWaT and HAI.
 DWELL = {"SWaT": 30, "PSM": 10, "toy": 2, "SMD": 30, "HAI": 30}
 
 
