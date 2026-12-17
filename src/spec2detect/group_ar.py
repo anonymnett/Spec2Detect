@@ -11,8 +11,6 @@ import time
 
 import numpy as np
 
-from spec2detect.cav import CHANNELS
-
 
 class ChannelScaler:
     """Per-channel z-score fit on one set of clean sample indices."""
@@ -22,8 +20,8 @@ class ChannelScaler:
         self.scale_: np.ndarray | None = None
 
     def fit(self, samples: np.ndarray) -> "ChannelScaler":
-        if samples.ndim != 2 or samples.shape[1] != len(CHANNELS):
-            raise ValueError(f"expected (n, {len(CHANNELS)}) samples, got {samples.shape}")
+        if samples.ndim != 2 or samples.shape[1] < 1:
+            raise ValueError(f"expected 2D (n, channels) samples, got {samples.shape}")
         mean = samples.mean(axis=0)
         scale = samples.std(axis=0)
         scale = np.where(scale < 1e-8, 1.0, scale)
@@ -135,9 +133,10 @@ class GroupingModel:
         ridge: float,
     ) -> None:
         covered = [channel for group in groups for channel in group]
-        if sorted(covered) != list(range(len(CHANNELS))) or len(covered) != len(CHANNELS):
+        if not covered or sorted(covered) != list(range(len(covered))):
             raise ValueError(f"groups must partition the sensors, got {groups}")
         self.groups = groups
+        self.n_channels = len(covered)
         self.models = [GroupAR(group, lag, ridge) for group in groups]
 
     def fit(self, series: np.ndarray, targets: np.ndarray) -> "GroupingModel":
@@ -146,9 +145,9 @@ class GroupingModel:
         return self
 
     def score(self, series: np.ndarray, targets: np.ndarray) -> np.ndarray:
-        """Absolute residuals for all sensors, shape ``(n_targets, 3)``."""
+        """Absolute residuals for all sensors, shape ``(n_targets, n_channels)``."""
 
-        scores = np.empty((len(targets), len(CHANNELS)), dtype=np.float64)
+        scores = np.empty((len(targets), self.n_channels), dtype=np.float64)
         for model in self.models:
             scores[:, model.channels] = model.score(series, targets)
         return scores

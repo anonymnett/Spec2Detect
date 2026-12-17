@@ -19,6 +19,8 @@ sys.path.insert(0, str(ROOT / "src"))
 import policies as POL  # noqa: E402
 import runtime as GAP  # noqa: E402
 from spec2detect.sensorroute_actr import protocol_v2 as P  # noqa: E402
+from spec2detect.sensorroute_actr import stl_monitor as M  # noqa: E402
+from spec2detect.sensorroute_actr import structural_albi_pool_v1 as ALBI  # noqa: E402
 from spec2detect.sensorroute_actr import temporal_layer_exp2 as T  # noqa: E402
 
 
@@ -113,6 +115,36 @@ def main() -> None:
     print(f"all-ones: thr={thr_t} FAR={far_t:.4f}")
     if far_t > 0.01 + 1e-12:
         raise SystemExit("all-tie inclusive FAR must not be 1.0")
+
+    # History requirement parity: d + k - 1 (paper Section 3 / Supplement Section 4).
+    swat_rule = [M.H(3, M.OR(M.st("P1"), M.st("P5")))]
+    hai_rule = [M.H(10, M.st("P4"))]
+    swat_need = P.policy_need(swat_rule, {"P1": 6, "P5": 6})
+    hai_need = P.policy_need(hai_rule, {"P4": 10})
+    if swat_need != 8 or hai_need != 19:
+        raise SystemExit(f"unexpected cold history need: swat={swat_need}, hai={hai_need}")
+
+    # Primary restoration obeys 30-sample dwell on the spare (Algorithm 1).
+    ep, state = hai_linear_fixture()
+    loaded, active, run, age, dwell_age = GAP.unpack(state)
+    loaded.add("fallback")
+    age["fallback"] = 10
+    state = GAP.pack(loaded, active, run, age, dwell_age)
+    # Drop P1: primary unloaded immediately, spare activates without dwell delay.
+    state, _sw, _pk = POL.step(state, ep, frozenset({"fallback"}), 30, POL.choose_prepared, retain=False)
+    if GAP.unpack(state)[1] != "fallback":
+        raise SystemExit("prepared spare should activate immediately on primary loss")
+    # Restore both: primary reloads and warms, but spare stays active until dwell_age >= 30.
+    both = frozenset({"primary", "fallback"})
+    for _ in range(31):
+        state, _sw, _pk = POL.step(state, ep, both, 30, POL.choose_prepared, retain=False)
+    if GAP.unpack(state)[1] != "primary":
+        raise SystemExit("primary should be restored once ready and dwell >= 30")
+
+    # Frozen system prompt hash (Supplement Section 10).
+    ALBI.assert_prompt_sealed()
+    if not ALBI.prompt_hash().startswith("fe197c4f"):
+        raise SystemExit(f"unexpected prompt hash: {ALBI.prompt_hash()}")
     print("ok")
 
 

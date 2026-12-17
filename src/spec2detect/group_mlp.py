@@ -14,8 +14,6 @@ import numpy as np
 import torch
 from torch import nn
 
-from spec2detect.cav import CHANNELS
-
 MLP_LAG = 10
 MLP_EPOCHS = 40
 MLP_BATCH = 512
@@ -155,9 +153,10 @@ class GroupingMLP:
         seed: int = MLP_SEED,
     ) -> None:
         covered = [channel for group in groups for channel in group]
-        if sorted(covered) != list(range(len(CHANNELS))) or len(covered) != len(CHANNELS):
+        if not covered or sorted(covered) != list(range(len(covered))):
             raise ValueError(f"groups must partition the sensors, got {groups}")
         self.groups = groups
+        self.n_channels = len(covered)
         self.models = [
             GroupMLP(group, lag, hidden, learning_rate, epochs, batch_size, seed)
             for group in groups
@@ -169,7 +168,7 @@ class GroupingMLP:
         return self
 
     def score(self, series: np.ndarray, targets: np.ndarray) -> np.ndarray:
-        scores = np.empty((len(targets), len(CHANNELS)), dtype=np.float64)
+        scores = np.empty((len(targets), self.n_channels), dtype=np.float64)
         for model in self.models:
             scores[:, model.channels] = model.score(series, targets)
         return scores
